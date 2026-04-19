@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fractal Explorer Pro</title>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+            background: #000; font-family: 'Segoe UI', Roboto, sans-serif;
+            user-select: none; touch-action: none;
+        }
+        canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        #uiCanvas { z-index: 10; }
+        
+        .floating-btn {
+            position: absolute; z-index: 30;
+            background: rgba(20, 20, 25, 0.85); color: white; 
+            border-radius: 8px; cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(10px); transition: 0.2s;
+            width: 45px; height: 45px; display: flex; align-items: center; justify-content: center;
+            font-size: 24px; box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+        #menu-toggle { top: 15px; left: 15px; }
+        #julia-btn { top: 15px; left: 70px; font-weight: bold; font-size: 18px; }
+        #julia-btn.active { background: #0066ff; border-color: #0066ff; }
+
+        #sidebar {
+            position: absolute; top: 75px; left: 15px; z-index: 20; width: 260px;
+            background: rgba(15, 15, 20, 0.95); color: white; padding: 15px;
+            border-radius: 12px; backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            max-height: calc(100vh - 100px); overflow-y: auto;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.8);
+        }
+        #sidebar.hidden { transform: translateX(-150%); opacity: 0; pointer-events: none; }
+        .sidebar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+        #lock-btn { cursor: pointer; font-size: 16px; opacity: 0.5; transition: 0.2s; }
+        #lock-btn.locked { opacity: 1; color: #0066ff; }
+        
+        h1 { margin: 0; font-size: 18px; }
+        .set-indicator { color: #0066ff; font-weight: bold; font-size: 11px; margin-bottom: 12px; display: block; text-transform: uppercase; }
+        .section-title { font-size: 10px; color: #555; margin: 12px 0 6px 0; font-weight: bold; border-bottom: 1px solid #222; padding-bottom: 3px; text-transform: uppercase; }
+        .setting-row { margin-bottom: 10px; }
+        .setting-row label { display: flex; justify-content: space-between; font-size: 11px; color: #888; margin-bottom: 4px; }
+        
+        select {
+            width: 100%; background: #222; color: #fff; border: 1px solid #444;
+            padding: 8px; border-radius: 6px; outline: none; font-size: 13px; appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+            background-repeat: no-repeat; background-position: right 10px center;
+        }
+        input[type=range] { width: 100%; height: 3px; background: #333; border-radius: 2px; outline: none; accent-color: #0066ff; }
+    </style>
+</head>
+<body>
+
+    <canvas id="glCanvas"></canvas>
+    <canvas id="uiCanvas"></canvas>
+    
+    <div id="menu-toggle" class="floating-btn">≡</div>
+    <div id="julia-btn" class="floating-btn">J</div>
+
+    <div id="sidebar" class="hidden">
+        <div class="sidebar-header">
+            <h1>Фракталы</h1>
+            <div id="lock-btn">🔓</div>
+        </div>
+        <span id="set-name" class="set-indicator">Режим: Базовый</span>
+
+        <div class="section-title">Визуализация</div>
+        <div class="setting-row">
+            <label>Метод отрисовки</label>
+            <select id="render-method">
+                <option value="standard">Стандартный (Escape)</option>
+                <option value="buddha">Буддаброт (Орбиты)</option>
+            </select>
+        </div>
+        <div class="setting-row" id="quality-row" style="display:none">
+            <label>Качество Будды</label>
+            <select id="quality">
+                <option value="low" selected>Низкое</option>
+                <option value="medium">Среднее</option>
+                <option value="high">Высокое</option>
+            </select>
+        </div>
+
+        <div class="section-title">Математика</div>
+        <div class="setting-row">
+            <label>Формула</label>
+            <select id="fractal-type">
+                <option value="0">Мультиброт (Z^n + C)</option>
+                <option value="1">Горящий корабль</option>
+                <option value="2">Мандельбар (Трикорн)</option>
+                <option value="3">Буффало</option>
+                <option value="4">Кельтский</option>
+                <option value="5">Нова (Ньютон)</option>
+                <option value="6">Спайдер</option>
+                <option value="7">Сердце</option>
+            </select>
+        </div>
+        <div class="setting-row">
+            <label><span>Степень (n):</span> <span id="power-val">2.0</span></label>
+            <input type="range" id="power-slider" min="-6" max="6" step="0.1" value="2.0">
+        </div>
+        <div class="setting-row">
+            <label><span>Детализация:</span> <span id="iter-val">50</span></label>
+            <input type="range" id="iter-slider" min="20" max="2000" step="10" value="50">
+        </div>
+
+        <div class="section-title">Палитра</div>
+        <div class="setting-row">
+            <select id="palette-type">
+                <option value="4">Монохром (Default)</option>
+                <option value="0">Красный Неон</option>
+                <option value="1">Огонь на черном</option>
+                <option value="2">Радуга на черном</option>
+                <option value="3">Кибер-Золото</option>
+            </select>
+        </div>
+    </div>
+
+    <script>
+        const glCanvas = document.getElementById('glCanvas');
+        const uiCanvas = document.getElementById('uiCanvas');
+        const gl = glCanvas.getContext('webgl');
+        const uiCtx = uiCanvas.getContext('2d');
+
+        let width, height, zoom = 200, targetZoom = 200, panX = 0, panY = 0, targetPanX = 0, targetPanY = 0;
+        let mouseX = 0, mouseY = 0, isJuliaMode = false, isPickingJulia = false, juliaC = { re: 0, im: 0 }, isLocked = false;
+        let fParams = { type: 0, power: 2.0, palette: 4, customIter: 50, method: 'standard', quality: 'low' };
+        let accumBuffer;
+
+        const sidebar = document.getElementById('sidebar');
+        const juliaBtn = document.getElementById('julia-btn');
+        
+        document.getElementById('menu-toggle').onclick = (e) => { e.stopPropagation(); sidebar.classList.toggle('hidden'); };
+        document.getElementById('lock-btn').onclick = () => { isLocked = !isLocked; document.getElementById('lock-btn').innerHTML = isLocked ? '🔒' : '🔓'; };
+        window.addEventListener('mousedown', (e) => { if (!isLocked && !sidebar.classList.contains('hidden') && !sidebar.contains(e.target) && e.target.id !== 'menu-toggle') sidebar.classList.add('hidden'); });
+
+        document.getElementById('render-method').onchange = e => { 
+            fParams.method = e.target.value; 
+            document.getElementById('quality-row').style.display = fParams.method === 'buddha' ? 'block' : 'none';
+            resetAccum(); 
+        };
+        document.getElementById('quality').onchange = e => { fParams.quality = e.target.value; resetAccum(); };
+        document.getElementById('fractal-type').onchange = e => { fParams.type = parseInt(e.target.value); resetAccum(); };
+        document.getElementById('power-slider').oninput = e => { fParams.power = parseFloat(e.target.value); document.getElementById('power-val').innerText = fParams.power.toFixed(1); resetAccum(); };
+        document.getElementById('iter-slider').oninput = e => { fParams.customIter = parseInt(e.target.value); document.getElementById('iter-val').innerText = fParams.customIter; resetAccum(); };
+        document.getElementById('palette-type').onchange = e => fParams.palette = parseInt(e.target.value);
+
+        juliaBtn.onclick = (e) => {
+            e.preventDefault();
+            if (isJuliaMode) { isJuliaMode = false; isPickingJulia = false; document.getElementById('set-name').innerText = "Режим: Базовый"; juliaBtn.classList.remove('active'); } 
+            else { isPickingJulia = !isPickingJulia; if (isPickingJulia) juliaBtn.classList.add('active'); else juliaBtn.classList.remove('active'); }
+            resetAccum();
+        };
+
+        function resetAccum() { if(fParams.method === 'buddha') accumBuffer.fill(0); }
+
+        function initWebGL() {
+            const vsSource = `attribute vec2 a_pos; void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
+            const fsSource = `precision highp float; uniform vec2 u_res; uniform vec2 u_pan; uniform float u_zoom; uniform int u_maxIter;
+                uniform int u_isJulia; uniform vec2 u_juliaC; uniform float u_alpha; uniform int u_type; uniform float u_power; uniform int u_palette;
+                
+                vec2 c_pow(vec2 z, float n) {
+                    float r = length(z); if(r < 1e-6) return vec2(0.0);
+                    float a = atan(z.y, z.x); float rn = pow(r, n);
+                    return vec2(rn * cos(a*n), rn * sin(a*n));
+                }
+                vec2 c_mul(vec2 a, vec2 b) { return vec2(a.x*b.x - a.y*b.y, a.x*b.y + a.y*b.x); }
+                vec2 c_div(vec2 a, vec2 b) { float d = dot(b,b); if(d < 1e-8) return vec2(0.0); return vec2(dot(a,b), a.y*b.x - a.x*b.y)/d; }
+
+                vec3 pal(float t, vec3 a, vec3 b, vec3 c, vec3 d) { return a + b*cos( 6.28318*(c*t+d) ); }
+                vec3 getColor(float t) {
+                    if(u_palette == 0) return pal(t, vec3(0.5,0.05,0.0), vec3(0.5,0.2,0.0), vec3(1.0,1.0,0.5), vec3(0.0,0.1,0.2));
+                    if(u_palette == 1) return pal(t, vec3(0.5,0.2,0.1), vec3(0.5,0.2,0.1), vec3(1.0,1.0,0.5), vec3(0.0,0.1,0.2)) * smoothstep(0.0, 0.5, t);
+                    if(u_palette == 2) return pal(t, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.0,0.33,0.67)) * smoothstep(0.0, 0.4, t);
+                    if(u_palette == 3) return pal(t, vec3(0.8,0.5,0.4), vec3(0.2,0.4,0.2), vec3(2.0,1.0,1.0), vec3(0.0,0.25,0.25));
+                    return vec3(t);
+                }
+                void main() { 
+                    vec2 coord = vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y); vec2 p = (coord - u_pan) / u_zoom;
+                    vec2 z, c; if(u_isJulia == 1) { z = p; c = u_juliaC; } else { z = vec2(0.0); c = p; if(u_type == 5) z = vec2(1.0,0.0); }
+                    int iter = 0; float smoothIter = 0.0;
+                    for(int i=0; i<2000; i++) { if(i >= u_maxIter) break; 
+                        if(u_type == 0) z = c_pow(z, u_power) + c;
+                        else if(u_type == 1) z = c_pow(vec2(abs(z.x), abs(z.y)), u_power) + c;
+                        else if(u_type == 2) z = c_pow(vec2(z.x, -z.y), u_power) + c;
+                        else if(u_type == 3) z = abs(c_pow(z, u_power) - z) + c;
+                        else if(u_type == 4) { vec2 zn = c_pow(z, u_power); z = vec2(abs(zn.x), zn.y) + c; }
+                        else if(u_type == 5) {
+                            vec2 zn = c_pow(z, u_power);
+                            vec2 zn1 = c_pow(z, u_power - 1.0);
+                            z = z - c_div(zn - vec2(1.0, 0.0), u_power * zn1) + c;
+                        }
+                        else if(u_type == 6) { z = c_pow(z, 2.0) + c; c = c*0.5 + z; }
+                        else if(u_type == 7) z = c_pow(z, u_power) + length(z) + c;
+                        if(dot(z, z) > 100.0) { smoothIter = float(iter) + 1.0 - log2(log2(dot(z,z))/2.0); break; }
+                        iter++; 
+                    }
+                    if(iter >= u_maxIter) gl_FragColor = vec4(0.0, 0.0, 0.0, u_alpha);
+                    else gl_FragColor = vec4(getColor(smoothIter / 40.0), u_alpha); 
+                }`;
+            const vs = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vs, vsSource); gl.compileShader(vs);
+            const fs = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(fs, fsSource); gl.compileShader(fs);
+            const prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+            const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+            let pos = gl.getAttribLocation(prog, "a_pos"); gl.enableVertexAttribArray(pos); gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+            return { prog, u_res: gl.getUniformLocation(prog, "u_res"), u_pan: gl.getUniformLocation(prog, "u_pan"), u_zoom: gl.getUniformLocation(prog, "u_zoom"), u_maxIter: gl.getUniformLocation(prog, "u_maxIter"), u_isJulia: gl.getUniformLocation(prog, "u_isJulia"), u_juliaC: gl.getUniformLocation(prog, "u_juliaC"), u_alpha: gl.getUniformLocation(prog, "u_alpha"), u_type: gl.getUniformLocation(prog, "u_type"), u_power: gl.getUniformLocation(prog, "u_power"), u_palette: gl.getUniformLocation(prog, "u_palette") };
+        }
+        const glInfo = initWebGL();
+
+        // --- BUDDHABROT (CPU) ---
+        const pathBuffer = new Float32Array(4005);
+        function iterateBuddha() {
+            let samples = fParams.quality === 'low' ? 3000 : (fParams.quality === 'medium' ? 10000 : 25000);
+            const power = fParams.power;
+            for (let s = 0; s < samples; s++) {
+                let zx, zy, cx, cy;
+                if(isJuliaMode) { zx = (Math.random()*4-2); zy = (Math.random()*4-2); cx = juliaC.re; cy = juliaC.im; }
+                else { zx = (fParams.type === 5 ? 1.0 : 0.0); zy = 0.0; cx = (Math.random()*6-3); cy = (Math.random()*6-3); }
+                
+                let pLen = 0, escaped = false;
+                for (let i = 0; i < fParams.customIter; i++) {
+                    let r = Math.sqrt(zx*zx + zy*zy);
+                    if(r < 1e-7 && power < 0) break; // Защита от бесконечности при отриц. степени
+                    let a = Math.atan2(zy, zx);
+                    let rn = Math.pow(r, power), an = a * power;
+                    let pzx = rn * Math.cos(an), pzy = rn * Math.sin(an);
+                    
+                    if(fParams.type === 0) { zx = pzx + cx; zy = pzy + cy; }
+                    else if(fParams.type === 1) { let ax=Math.abs(zx), ay=Math.abs(zy); let r2=Math.sqrt(ax*ax+ay*ay), a2=Math.atan2(ay,ax); let rn2=Math.pow(r2,power); zx=rn2*Math.cos(a2*power)+cx; zy=rn2*Math.sin(a2*power)+cy; }
+                    else if(fParams.type === 2) { zy = -zy; r = Math.sqrt(zx*zx+zy*zy); a = Math.atan2(zy, zx); zx = Math.pow(r,power)*Math.cos(a*power)+cx; zy = Math.pow(r,power)*Math.sin(a*power)+cy; }
+                    else if(fParams.type === 3) { zx = Math.abs(pzx - zx) + cx; zy = Math.abs(pzy - zy) + cy; }
+                    else if(fParams.type === 4) { zx = Math.abs(pzx) + cx; zy = pzy + cy; }
+                    else if(fParams.type === 5) {
+                        let r_ = Math.sqrt(zx*zx+zy*zy), a_ = Math.atan2(zy,zx);
+                        let rn_ = Math.pow(r_, power), an_ = a_*power;
+                        let rn1_ = Math.pow(r_, power-1.0), an1_ = a_*(power-1.0);
+                        let f_re = rn_*Math.cos(an_) - 1.0, f_im = rn_*Math.sin(an_);
+                        let d_re = power * rn1_*Math.cos(an1_), d_im = power * rn1_*Math.sin(an1_);
+                        let den = d_re*d_re + d_im*d_im + 1e-8;
+                        zx = zx - (f_re*d_re + f_im*d_im)/den + cx; zy = zy - (f_im*d_re - f_re*d_im)/den + cy;
+                    }
+                    else if(fParams.type === 6) { let ozx=zx; zx=zx*zx-zy*zy+cx; zy=2*ozx*zy+cy; cx=cx*0.5+zx; }
+                    else if(fParams.type === 7) { zx = pzx + r + cx; zy = pzy + cy; }
+                    
+                    pathBuffer[pLen++] = zx; pathBuffer[pLen++] = zy;
+                    if(zx*zx + zy*zy > 100.0) { escaped = true; break; }
+                }
+                if (escaped) {
+                    for (let i = 0; i < pLen; i += 2) {
+                        let sx = Math.floor((pathBuffer[i] * zoom) + panX), sy = Math.floor((pathBuffer[i+1] * zoom) + panY);
+                        if (sx >= 0 && sx < width && sy >= 0 && sy < height) accumBuffer[sy * width + sx]++;
+                    }
+                }
+            }
+        }
+
+        function renderBuddha() {
+            let img = uiCtx.createImageData(width, height), data = img.data;
+            let maxD = 1; for(let i=0; i<accumBuffer.length; i++) if(accumBuffer[i] > maxD) maxD = accumBuffer[i];
+            for (let i = 0; i < accumBuffer.length; i++) {
+                let t = Math.pow(accumBuffer[i] / maxD, 0.6), px = i * 4;
+                if(fParams.palette === 4) { data[px]=data[px+1]=data[px+2]=t*255; }
+                else if(fParams.palette === 0) { data[px]=t*255; data[px+1]=t*80; data[px+2]=t*40; }
+                else if(fParams.palette === 1) { data[px]=t*255; data[px+1]=t*t*255; data[px+2]=0; }
+                else if(fParams.palette === 2) { data[px]=t*100; data[px+1]=t*150; data[px+2]=t*255; }
+                else if(fParams.palette === 3) { data[px]=t*200; data[px+1]=t*180; data[px+2]=t*100; }
+                data[px+3] = 255;
+            }
+            uiCtx.putImageData(img, 0, 0);
+        }
+
+        function render() {
+            requestAnimationFrame(render);
+            if (!isPickingJulia) { panX += (targetPanX - panX) * 0.2; panY += (targetPanY - panY) * 0.2; zoom += (targetZoom - zoom) * 0.2; }
+            if (fParams.method === 'standard') {
+                glCanvas.style.display = 'block';
+                gl.useProgram(glInfo.prog); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+                gl.uniform2f(glInfo.u_res, width, height); gl.uniform2f(glInfo.u_pan, panX, panY); gl.uniform1f(glInfo.u_zoom, zoom); gl.uniform1i(glInfo.u_maxIter, fParams.customIter);
+                gl.uniform1i(glInfo.u_type, fParams.type); gl.uniform1f(glInfo.u_power, fParams.power); gl.uniform1i(glInfo.u_palette, fParams.palette);
+                gl.uniform1i(glInfo.u_isJulia, isJuliaMode ? 1 : 0); gl.uniform2f(glInfo.u_juliaC, juliaC.re, juliaC.im); gl.uniform1f(glInfo.u_alpha, 1.0); gl.drawArrays(gl.TRIANGLES, 0, 6);
+                if (isPickingJulia) { gl.uniform1i(glInfo.u_isJulia, 1); gl.uniform2f(glInfo.u_juliaC, (mouseX-panX)/zoom, (mouseY-panY)/zoom); gl.uniform1f(glInfo.u_alpha, 0.4); gl.drawArrays(gl.TRIANGLES, 0, 6); }
+                uiCtx.clearRect(0, 0, width, height);
+            } else { glCanvas.style.display = 'none'; iterateBuddha(); renderBuddha(); }
+            if(isPickingJulia) { uiCtx.strokeStyle='#fff'; uiCtx.beginPath(); uiCtx.moveTo(mouseX-10, mouseY); uiCtx.lineTo(mouseX+10, mouseY); uiCtx.moveTo(mouseX, mouseY-10); uiCtx.lineTo(mouseX, mouseY+10); uiCtx.stroke(); }
+        }
+        requestAnimationFrame(render);
+
+        let isDragging = false, clickX, clickY, lastDX, lastDY, lastDist = 0;
+        const handleStart = (x, y) => { if (isPickingJulia) { juliaC = { re: (x - panX) / zoom, im: (y - panY) / zoom }; return; } isDragging = true; clickX = lastDX = x; clickY = lastDY = y; };
+        const handleMove = (x, y) => { mouseX = x; mouseY = y; if (isPickingJulia) { juliaC = { re: (x - panX) / zoom, im: (y - panY) / zoom }; return; } if (isDragging) { targetPanX += x - lastDX; targetPanY += y - lastDY; lastDX = x; lastDY = y; resetAccum(); } };
+        const handleEnd = () => { if (isPickingJulia) { isPickingJulia = false; isJuliaMode = true; document.getElementById('set-name').innerText = "Режим: Жюлиа"; resetAccum(); return; } isDragging = false; };
+        
+        window.onmousedown = e => { if(e.target===uiCanvas && e.button===0) handleStart(e.clientX, e.clientY); };
+        window.onmousemove = e => handleMove(e.clientX, e.clientY);
+        window.onmouseup = e => { if(e.button===0) handleEnd(); };
+        uiCanvas.addEventListener('touchstart', e => { if(e.touches.length === 1) handleStart(e.touches[0].clientX, e.touches[0].clientY); else if(e.touches.length === 2) { isDragging = false; lastDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); } });
+        uiCanvas.addEventListener('touchmove', e => { e.preventDefault(); if(e.touches.length === 1) handleMove(e.touches[0].clientX, e.touches[0].clientY); else if(e.touches.length === 2 && !isPickingJulia) { let d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY); let midX = (e.touches[0].clientX+e.touches[1].clientX)/2, midY = (e.touches[0].clientY+e.touches[1].clientY)/2; let ratio = d / lastDist; targetPanX = midX - (midX - targetPanX) * ratio; targetPanY = midY - (midY - targetPanY) * ratio; targetZoom *= ratio; lastDist = d; resetAccum(); } }, {passive: false});
+        uiCanvas.addEventListener('touchend', e => handleEnd());
+        window.onwheel = e => { e.preventDefault(); let z=1.2; if(e.deltaY<0){ targetPanX=e.clientX-(e.clientX-targetPanX)*z; targetPanY=e.clientY-(e.clientY-targetPanY)*z; targetZoom*=z; } else { targetPanX=e.clientX-(e.clientX-targetPanX)/z; targetPanY=e.clientY-(e.clientY-targetPanY)/z; targetZoom/=z; } resetAccum(); };
+        window.onresize = () => { width=window.innerWidth; height=window.innerHeight; glCanvas.width=uiCanvas.width=width; glCanvas.height=uiCanvas.height=height; gl.viewport(0,0,width,height); if(panX===0){ zoom=targetZoom=height/3.5; panX=targetPanX=width/2; panY=targetPanY=height/2; } accumBuffer = new Uint32Array(width * height); updateSettingsVisibility(); };
+        window.onresize();
+    </script>
+</body>
+</html>
